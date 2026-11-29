@@ -59,6 +59,18 @@ export function createGoogleBooksProvider(
 
       return normalizeGoogleBooksResponse(payload);
     },
+    async getById(externalId) {
+      const url = new URL(`${GOOGLE_BOOKS_ENDPOINT}/${encodeURIComponent(externalId)}`);
+      if (apiKey) url.searchParams.set('key', apiKey);
+      const response = await fetcher(url, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) throw new ProviderHttpError('Google Books', response.status);
+      const payload: unknown = await response.json();
+      const normalized = normalizeGoogleBooksResponse({ items: [payload], totalItems: 1 }).results[0];
+      return normalized?.externalId === externalId ? normalized : null;
+    },
   };
 }
 

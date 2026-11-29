@@ -1,4 +1,5 @@
 import type {
+  BookSearchResult,
   BookSearchQuery,
   ProviderSearchResult,
 } from '../book-discovery.types';
@@ -9,6 +10,8 @@ export interface BookSearchProvider {
   readonly id: BookSearchProviderId;
   readonly enabled?: boolean;
   search(query: BookSearchQuery): Promise<ProviderSearchResult>;
+  /** Fetch and normalize one provider record by its stable external ID. */
+  getById?(externalId: string): Promise<BookSearchResult | null>;
 }
 
 export type Fetcher = typeof fetch;

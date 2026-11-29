@@ -11,6 +11,7 @@ import { createAuthMiddleware } from './auth.middleware';
 import { createAuthRouter } from './auth.routes';
 import { createAuthService } from './auth.service';
 import { createAuthTokenManager, hashRefreshToken } from './auth.tokens';
+import { registerSchema } from './auth.types';
 
 interface TestUser {
   id: string;
@@ -137,6 +138,13 @@ async function withServer<T>(app: express.Express, run: (baseUrl: string) => Pro
   }
 }
 
+test('registration requires exactly eight password characters', () => {
+  const validInput = { name: 'Reader', email: 'reader@example.com', password: 'pass1234' };
+  assert.equal(registerSchema.safeParse(validInput).success, true);
+  assert.equal(registerSchema.safeParse({ ...validInput, password: 'pass123' }).success, false);
+  assert.equal(registerSchema.safeParse({ ...validInput, password: 'pass12345' }).success, false);
+});
+
 test('registration normalizes email, creates a session, and never returns hashes', async () => {
   const state = fakeDatabase();
   const tokens = testTokens();
@@ -145,7 +153,7 @@ test('registration normalizes email, creates a session, and never returns hashes
   await withServer(app, async (base) => {
     const response = await fetch(`${base}/register`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: ' Reader ', email: ' Reader@Example.COM ', password: 'a-long-unique-passphrase' }),
+      body: JSON.stringify({ name: ' Reader ', email: ' Reader@Example.COM ', password: 'pass1234' }),
     });
     assert.equal(response.status, 201);
     const body = await response.json() as { data: Record<string, unknown> };
@@ -160,7 +168,7 @@ test('registration normalizes email, creates a session, and never returns hashes
 
     const duplicate = await fetch(`${base}/register`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Reader', email: 'reader@example.com', password: 'another-long-passphrase' }),
+      body: JSON.stringify({ name: 'Reader', email: 'reader@example.com', password: 'other123' }),
     });
     assert.equal(duplicate.status, 409);
   });
@@ -170,17 +178,17 @@ test('login succeeds and unknown, wrong-password, and passwordless users get the
   const state = fakeDatabase();
   const tokens = testTokens();
   const service = createAuthService(state.database, tokens);
-  const registration = await service.register({ name: 'Reader', email: 'Reader@Example.com', password: 'a-long-unique-passphrase' });
-  const login = await service.login({ email: ' READER@example.com ', password: 'a-long-unique-passphrase' });
+  const registration = await service.register({ name: 'Reader', email: 'Reader@Example.com', password: 'pass1234' });
+  const login = await service.login({ email: ' READER@example.com ', password: 'pass1234' });
   assert.equal(login.user.email, 'reader@example.com');
   assert.equal('passwordHash' in login.user, false);
   assert.notEqual(login.refreshToken, registration.refreshToken);
 
   state.users.push({ id: randomUUID(), name: 'External', email: 'external@example.com', avatar: null, createdAt: new Date(), passwordHash: null });
   const failures = await Promise.all([
-    service.login({ email: 'absent@example.com', password: 'a-long-unique-passphrase' }).catch((error: unknown) => error),
+    service.login({ email: 'absent@example.com', password: 'pass1234' }).catch((error: unknown) => error),
     service.login({ email: 'reader@example.com', password: 'wrong-password-value' }).catch((error: unknown) => error),
-    service.login({ email: 'external@example.com', password: 'a-long-unique-passphrase' }).catch((error: unknown) => error),
+    service.login({ email: 'external@example.com', password: 'pass1234' }).catch((error: unknown) => error),
   ]);
   assert.ok(failures.every((error) => error instanceof AppError && error.statusCode === 401 && error.code === 'INVALID_CREDENTIALS' && error.message === 'Email or password is incorrect.'));
 });
@@ -189,7 +197,7 @@ test('refresh rotates tokens, detects reuse, and revokes the token family', asyn
   const state = fakeDatabase();
   const tokens = testTokens();
   const service = createAuthService(state.database, tokens);
-  const initial = await service.register({ name: 'Reader', email: 'reader@example.com', password: 'a-long-unique-passphrase' });
+  const initial = await service.register({ name: 'Reader', email: 'reader@example.com', password: 'pass1234' });
   const rotated = await service.refresh(initial.refreshToken);
   assert.notEqual(rotated.refreshToken, initial.refreshToken);
   assert.equal(state.sessions[0]?.replacedBySessionId, state.sessions[1]?.id);
@@ -201,7 +209,7 @@ test('concurrent refresh requests cannot create multiple active replacement sess
   const state = fakeDatabase();
   const tokens = testTokens();
   const service = createAuthService(state.database, tokens);
-  const initial = await service.register({ name: 'Reader', email: 'reader@example.com', password: 'a-long-unique-passphrase' });
+  const initial = await service.register({ name: 'Reader', email: 'reader@example.com', password: 'pass1234' });
   const results = await Promise.allSettled([service.refresh(initial.refreshToken), service.refresh(initial.refreshToken)]);
   assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
   assert.ok(state.sessions.every((session) => session.revokedAt !== null));
@@ -213,7 +221,7 @@ test('logout revokes a session and protected me rejects missing, invalid, expire
   const tokens = testTokens();
   const service = createAuthService(state.database, tokens);
   const app = appFor(state.database, service, tokens);
-  const initial = await service.register({ name: 'Reader', email: 'reader@example.com', password: 'a-long-unique-passphrase' });
+  const initial = await service.register({ name: 'Reader', email: 'reader@example.com', password: 'pass1234' });
   await withServer(app, async (base) => {
     const me = await fetch(`${base}/me`, { headers: { authorization: `Bearer ${initial.accessToken}` } });
     assert.equal(me.status, 200);

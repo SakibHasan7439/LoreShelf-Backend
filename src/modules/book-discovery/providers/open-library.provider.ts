@@ -1,6 +1,6 @@
 import { env } from '../../../config/env';
 import type { BookSearchQuery, ProviderSearchResult } from '../book-discovery.types';
-import { normalizeOpenLibraryResponse } from '../utils/normalize-book';
+import { normalizeOpenLibraryRecord, normalizeOpenLibraryResponse } from '../utils/normalize-book';
 import {
   PROVIDER_TIMEOUT_MS,
   ProviderHttpError,
@@ -111,6 +111,39 @@ export function createOpenLibraryProvider(
       }
 
       return normalizeOpenLibraryResponse(payload, query.limit);
+    },
+    async getById(externalId) {
+      if (!/^\/(?:books\/OL\d+M|works\/OL\d+W)$/u.test(externalId)) return null;
+      await waitForRateLimit();
+      const base = `https://openlibrary.org${externalId}.json`;
+      const request = async (url: string) => fetcher(url, {
+        headers: {
+          accept: 'application/json',
+          'user-agent': env.openLibraryContact
+            ? `LoreShelfBackend/0.1 (${env.openLibraryContact})`
+            : 'LoreShelfBackend/0.1',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const response = await request(base);
+      if (!response.ok) throw new ProviderHttpError('Open Library', response.status);
+      const payload: unknown = await response.json();
+      if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) throw new ProviderResponseError('Open Library');
+      const data = payload as { authors?: unknown };
+      const authorRefs = Array.isArray(data.authors) ? data.authors : [];
+      const authorNames = await Promise.all(authorRefs.slice(0, 20).map(async (raw) => {
+        const ref = raw as { author?: { key?: unknown }; key?: unknown };
+        const key = typeof ref.author?.key === 'string' ? ref.author.key : typeof ref.key === 'string' ? ref.key : null;
+        if (!key || !/^\/authors\/OL\d+A$/u.test(key)) return null;
+        await waitForRateLimit();
+        const authorResponse = await request(`https://openlibrary.org${key}.json`);
+        if (!authorResponse.ok) return null;
+        const authorPayload: unknown = await authorResponse.json();
+        return authorPayload !== null && typeof authorPayload === 'object' && 'name' in authorPayload && typeof authorPayload.name === 'string'
+          ? authorPayload.name
+          : null;
+      }));
+      return normalizeOpenLibraryRecord(payload, authorNames.filter((name): name is string => Boolean(name)));
     },
   };
 }

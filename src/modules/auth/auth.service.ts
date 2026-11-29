@@ -71,7 +71,12 @@ export function createAuthService(database = prisma, tokens: typeof authTokens =
         });
         const session = await createSession(tx, user.id);
         return { user, ...session };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+      },  {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        maxWait: 10_000,
+        timeout: 20_000,
+      });
       return issuePair(result.user, result.sessionId, result.refreshToken);
     } catch (error) {
       if (error instanceof AppError) throw error;

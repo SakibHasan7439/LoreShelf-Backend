@@ -178,6 +178,44 @@ function openLibraryResult(workValue: unknown, editionValue?: unknown): BookSear
   };
 }
 
+/** Normalize one Open Library book or work record fetched by its key. */
+export function normalizeOpenLibraryRecord(value: unknown, authorNames: string[] = []): BookSearchResult | null {
+  const recordValue = record(value);
+  const key = text(recordValue?.key);
+  if (!key || (!/^\/books\/OL\d+M$/u.test(key) && !/^\/works\/OL\d+W$/u.test(key))) return null;
+  const isBook = key.startsWith('/books/');
+  const covers = Array.isArray(recordValue?.covers) ? recordValue.covers : [];
+  const work = isBook ? {
+    key,
+    title: recordValue?.title,
+    author_name: authorNames,
+    description: recordValue?.description,
+    cover_i: covers[0],
+  } : {
+    ...recordValue,
+    author_name: authorNames,
+    cover_i: covers[0],
+  };
+  const edition = isBook ? {
+    key,
+    title: recordValue?.title,
+    publishers: recordValue?.publishers,
+    publish_date: recordValue?.publish_date,
+    number_of_pages: recordValue?.number_of_pages,
+    isbn_10: recordValue?.isbn_10,
+    isbn_13: recordValue?.isbn_13,
+    language: recordValue?.languages,
+    cover_i: covers[0],
+    physical_format: recordValue?.physical_format,
+    description: recordValue?.description,
+  } : undefined;
+  const normalized = openLibraryResult(work, edition);
+  if (!normalized) return null;
+  // Open Library detail records contain author references rather than the
+  // display names used by search results; callers may resolve those first.
+  return normalized;
+}
+
 /**
  * Open Library search returns work records, with edition records optionally
  * nested under `editions`. Keep edition IDs separate whenever available.
