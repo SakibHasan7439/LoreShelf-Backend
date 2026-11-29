@@ -1,9 +1,7 @@
-import { createApp } from './app';
+import { app } from './app';
 import { disconnectDatabase, prisma } from './config/database';
 import { env } from './config/env';
 import { logger } from './utils/logger';
-
-const app = createApp();
 
 void prisma.$queryRaw`SELECT 1`.catch((error: unknown) => {
   logger.warn({ err: error }, 'Database warm-up failed');
