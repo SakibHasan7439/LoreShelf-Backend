@@ -17,6 +17,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
+    "migrate:cloudinary-folder-permissions": "node scripts/migrate-cloudinary-folder-permissions.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

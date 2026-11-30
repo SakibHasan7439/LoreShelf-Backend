@@ -12,7 +12,8 @@ import { createUploadsRouter } from './uploads.routes';
 const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const cloudName = 'test-cloud';
 const coverId = 'cover-11111111-2222-4333-8444-555555555555';
-const coverUrl = `https://res.cloudinary.com/${cloudName}/image/upload/v123/loreshelf/users/${userId}/covers/${coverId}.jpg`;
+const assetFolder = `loreshelf/users/${userId}/covers`;
+const coverUrl = `https://res.cloudinary.com/${cloudName}/image/upload/v123/${coverId}.jpg`;
 
 test('signature pins an image to a unique authenticated-user folder and signed public ID', () => {
   let signedParams: unknown;
@@ -25,13 +26,14 @@ test('signature pins an image to a unique authenticated-user folder and signed p
   assert.equal(result.signature, 'signature-value');
   assert.equal(result.apiKey, 'public-key');
   assert.equal(result.cloudName, cloudName);
-  assert.equal(result.folder, `loreshelf/users/${userId}/covers`);
+  assert.equal(result.assetFolder, assetFolder);
   assert.match(result.publicId, /^cover-[0-9a-f-]{36}$/u);
+  assert.equal(result.overwrite, false);
   assert.equal(secret, 'private-secret');
   assert.deepEqual(signedParams, {
     allowed_formats: 'jpg,png,webp',
+    asset_folder: assetFolder,
     context: `owner_id=${userId}`,
-    folder: result.folder,
     overwrite: false,
     public_id: result.publicId,
     timestamp: result.timestamp,
@@ -44,7 +46,8 @@ test('signature pins an image to a unique authenticated-user folder and signed p
 test('cover association verifies Cloudinary ownership, format, and byte limit', async () => {
   let requestedPublicId: string | undefined;
   let resource: unknown = {
-    public_id: `loreshelf/users/${userId}/covers/${coverId}`,
+    public_id: coverId,
+    asset_folder: assetFolder,
     format: 'jpg',
     bytes: 1024,
     context: { custom: { owner_id: userId } },
@@ -54,11 +57,17 @@ test('cover association verifies Cloudinary ownership, format, and byte limit', 
     api: { resource: async (publicId) => { requestedPublicId = publicId; return resource; } },
   });
   await service.verifyUserCover(userId, coverUrl);
-  assert.equal(requestedPublicId, `loreshelf/users/${userId}/covers/${coverId}`);
+  assert.equal(requestedPublicId, coverId);
 
   await assert.rejects(service.verifyUserCover('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', coverUrl),
     (error: unknown) => error instanceof AppError && error.code === 'INVALID_COVER_UPLOAD');
-  resource = { public_id: `loreshelf/users/${userId}/covers/${coverId}`, format: 'jpg', bytes: MAX_COVER_FILE_SIZE_BYTES + 1, context: { custom: { owner_id: userId } } };
+  resource = { public_id: coverId, asset_folder: assetFolder, format: 'jpg', bytes: 1024, context: { custom: { owner_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' } } };
+  await assert.rejects(service.verifyUserCover(userId, coverUrl),
+    (error: unknown) => error instanceof AppError && error.code === 'INVALID_COVER_UPLOAD');
+  resource = { public_id: coverId, asset_folder: 'loreshelf/users/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/covers', format: 'jpg', bytes: 1024, context: { custom: { owner_id: userId } } };
+  await assert.rejects(service.verifyUserCover(userId, coverUrl),
+    (error: unknown) => error instanceof AppError && error.code === 'INVALID_COVER_UPLOAD');
+  resource = { public_id: coverId, asset_folder: assetFolder, format: 'jpg', bytes: MAX_COVER_FILE_SIZE_BYTES + 1, context: { custom: { owner_id: userId } } };
   await assert.rejects(service.verifyUserCover(userId, coverUrl),
     (error: unknown) => error instanceof AppError && error.statusCode === 413);
 });
@@ -71,8 +80,8 @@ test('POST signature route is authenticated and returns the signed upload parame
   const app = express();
   app.use('/api/uploads', createUploadsRouter({ createSignature: (id) => ({
     signature: 'signed', timestamp: 1, expiresAt: 3601, apiKey: 'key', cloudName,
-    folder: `users/${id}`, publicId: coverId, allowedFormats: ['jpg', 'png', 'webp'],
-    maxFileSizeBytes: MAX_COVER_FILE_SIZE_BYTES, context: `owner_id=${id}`, resourceType: 'image' as const,
+    assetFolder: `loreshelf/users/${id}/covers`, publicId: coverId, allowedFormats: ['jpg', 'png', 'webp'],
+    maxFileSizeBytes: MAX_COVER_FILE_SIZE_BYTES, context: `owner_id=${id}`, overwrite: false, resourceType: 'image' as const,
   }) }, auth));
   app.use(errorHandler);
   const server = app.listen(0, '127.0.0.1');
@@ -84,8 +93,8 @@ test('POST signature route is authenticated and returns the signed upload parame
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { success: true, data: {
       signature: 'signed', timestamp: 1, expiresAt: 3601, apiKey: 'key', cloudName,
-      folder: `users/${userId}`, publicId: coverId, allowedFormats: ['jpg', 'png', 'webp'],
-      maxFileSizeBytes: MAX_COVER_FILE_SIZE_BYTES, context: `owner_id=${userId}`, resourceType: 'image',
+      assetFolder: `loreshelf/users/${userId}/covers`, publicId: coverId, allowedFormats: ['jpg', 'png', 'webp'],
+      maxFileSizeBytes: MAX_COVER_FILE_SIZE_BYTES, context: `owner_id=${userId}`, overwrite: false, resourceType: 'image',
     } });
   } finally {
     server.closeAllConnections();

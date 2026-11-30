@@ -227,7 +227,7 @@ test('custom cover association is verified only for an owned library entry', asy
   const state = fakeDatabase();
   let verified: { userId: string; coverUrl: string } | undefined;
   const service = createLibraryService(state.database, async (userId, coverUrl) => { verified = { userId, coverUrl }; });
-  const coverUrl = 'https://res.cloudinary.com/test/image/upload/cover.jpg';
+  const coverUrl = 'https://res.cloudinary.com/test/image/upload/v123/cover-11111111-2222-4333-8444-555555555555.jpg';
   await service.update(userIdA, entryId, { customCoverUri: coverUrl });
   assert.deepEqual(verified, { userId: userIdA, coverUrl });
 

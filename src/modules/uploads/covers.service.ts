@@ -40,13 +40,13 @@ export function createCloudinaryCoverService(
     createSignature(userId: string) {
       const { cloudName, apiKey, apiSecret } = configured();
       const timestamp = Math.floor(Date.now() / 1000);
-      const folder = `loreshelf/users/${userId}/covers`;
+      const assetFolder = `loreshelf/users/${userId}/covers`;
       const publicId = `cover-${randomUUID()}`;
       const context = `owner_id=${userId}`;
       const uploadParams = {
         allowed_formats: COVER_ALLOWED_FORMATS.join(','),
+        asset_folder: assetFolder,
         context,
-        folder,
         overwrite: false,
         public_id: publicId,
         timestamp,
@@ -57,11 +57,12 @@ export function createCloudinaryCoverService(
         expiresAt: timestamp + signatureLifetimeSeconds,
         apiKey,
         cloudName,
-        folder,
+        assetFolder,
         publicId,
         allowedFormats: [...COVER_ALLOWED_FORMATS],
         maxFileSizeBytes: MAX_COVER_FILE_SIZE_BYTES,
         context,
+        overwrite: false,
         resourceType: 'image' as const,
       };
     },
@@ -75,13 +76,13 @@ export function createCloudinaryCoverService(
         throw invalidCover();
       }
 
-      const escapedUserId = userId.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-      const match = parsed.pathname.match(new RegExp(`^/${cloudName}/image/upload/(?:v\\d+/)?loreshelf/users/${escapedUserId}/covers/(cover-[0-9a-f-]{36})\\.(jpg|png|webp)$`, 'iu'));
+      const escapedCloudName = cloudName.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+      const match = parsed.pathname.match(new RegExp(`^/${escapedCloudName}/image/upload/(?:v\\d+/)?(cover-[0-9a-f-]{36})\\.(jpg|png|webp)$`, 'iu'));
       if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com' || !match || parsed.search || parsed.hash) {
         throw invalidCover();
       }
 
-      const publicId = `loreshelf/users/${userId}/covers/${match[1]}`;
+      const publicId = match[1]!;
       let resource: unknown;
       try {
         resource = await sdk.api.resource(publicId, { resource_type: 'image', type: 'upload', context: true });
@@ -93,10 +94,11 @@ export function createCloudinaryCoverService(
         throw new AppError(502, 'COVER_STORAGE_UNAVAILABLE', 'Cover storage could not verify the uploaded image.');
       }
 
-      const asset = resource as { public_id?: unknown; format?: unknown; bytes?: unknown; context?: { custom?: Record<string, unknown> } };
+      const asset = resource as { public_id?: unknown; asset_folder?: unknown; format?: unknown; bytes?: unknown; context?: { custom?: Record<string, unknown> } };
+      const expectedFolder = `loreshelf/users/${userId}/covers`;
       const expectedFormat = match[2]!.toLowerCase();
       if (
-        asset.public_id !== publicId || asset.context?.custom?.owner_id !== userId ||
+        asset.public_id !== publicId || asset.asset_folder !== expectedFolder || asset.context?.custom?.owner_id !== userId ||
         typeof asset.bytes !== 'number' || asset.bytes <= 0 || asset.bytes > MAX_COVER_FILE_SIZE_BYTES ||
         typeof asset.format !== 'string' || !(COVER_ALLOWED_FORMATS as readonly string[]).includes(asset.format.toLowerCase()) ||
         (expectedFormat === 'jpg' && asset.format.toLowerCase() !== 'jpg' && asset.format.toLowerCase() !== 'jpeg') ||
