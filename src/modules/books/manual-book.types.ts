@@ -16,23 +16,23 @@ function validIsbn13(value: string): boolean {
   return (10 - (check % 10)) % 10 === Number(value[12]);
 }
 
-const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
-const isbn10 = optionalText(32).transform((value) => value == null ? null : normalizeIsbn(value))
+export const optionalTextSchema = (max: number) => z.string().trim().max(max).nullable().optional();
+export const isbn10Schema = optionalTextSchema(32).transform((value) => value == null ? null : normalizeIsbn(value))
   .refine((value) => value == null || validIsbn10(value), 'isbn10 must be a valid ISBN-10.');
-const isbn13 = optionalText(32).transform((value) => value == null ? null : normalizeIsbn(value))
+export const isbn13Schema = optionalTextSchema(32).transform((value) => value == null ? null : normalizeIsbn(value))
   .refine((value) => value == null || validIsbn13(value), 'isbn13 must be a valid ISBN-13.');
 
 export const manualBookSchema = z.object({
   title: z.string().trim().min(1, 'title must not be blank.').max(500),
   authors: z.array(z.string().trim().min(1, 'author names must not be blank.').max(255)).min(1).max(20),
-  publisher: optionalText(255),
-  genre: optionalText(120),
-  coverUrl: optionalText(2048).refine((value) => value == null || /^https?:\/\//iu.test(value), 'coverUrl must be an HTTP(S) URL.'),
-  description: optionalText(20_000),
-  isbn10,
-  isbn13,
-  edition: optionalText(255),
-  language: optionalText(16),
+  publisher: optionalTextSchema(255),
+  genre: optionalTextSchema(120),
+  coverUrl: optionalTextSchema(2048).refine((value) => value == null || /^https?:\/\//iu.test(value), 'coverUrl must be an HTTP(S) URL.'),
+  description: optionalTextSchema(20_000),
+  isbn10: isbn10Schema,
+  isbn13: isbn13Schema,
+  edition: optionalTextSchema(255),
+  language: optionalTextSchema(16),
   publishedYear: z.number().int().min(1000).max(new Date().getFullYear() + 1).nullable().optional(),
 }).superRefine(({ authors }, ctx) => {
   const seen = new Set<string>();
