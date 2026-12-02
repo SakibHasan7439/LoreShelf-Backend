@@ -45,6 +45,7 @@ test('signature pins an image to a unique authenticated-user folder and signed p
 
 test('cover association verifies Cloudinary ownership, format, and byte limit', async () => {
   let requestedPublicId: string | undefined;
+  let requestedCredentials: Record<string, unknown> | undefined;
   let resource: unknown = {
     public_id: coverId,
     asset_folder: assetFolder,
@@ -54,10 +55,12 @@ test('cover association verifies Cloudinary ownership, format, and byte limit', 
   };
   const service = createCloudinaryCoverService({ cloudName, apiKey: 'key', apiSecret: 'secret' }, {
     utils: { api_sign_request: () => 'signature' },
-    api: { resource: async (publicId) => { requestedPublicId = publicId; return resource; } },
+    api: { resource: async (publicId, options) => { requestedPublicId = publicId; requestedCredentials = options; return resource; } },
   });
   await service.verifyUserCover(userId, coverUrl);
   assert.equal(requestedPublicId, coverId);
+  assert.equal(requestedCredentials?.api_key, 'key');
+  assert.equal(requestedCredentials?.api_secret, 'secret');
 
   await assert.rejects(service.verifyUserCover('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', coverUrl),
     (error: unknown) => error instanceof AppError && error.code === 'INVALID_COVER_UPLOAD');

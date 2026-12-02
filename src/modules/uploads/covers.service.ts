@@ -68,7 +68,7 @@ export function createCloudinaryCoverService(
     },
 
     async verifyUserCover(userId: string, coverUrl: string): Promise<void> {
-      const { cloudName } = configured();
+      const { cloudName, apiKey, apiSecret } = configured();
       let parsed: URL;
       try {
         parsed = new URL(coverUrl);
@@ -85,7 +85,14 @@ export function createCloudinaryCoverService(
       const publicId = match[1]!;
       let resource: unknown;
       try {
-        resource = await sdk.api.resource(publicId, { resource_type: 'image', type: 'upload', context: true });
+        resource = await sdk.api.resource(publicId, {
+          resource_type: 'image',
+          type: 'upload',
+          context: true,
+          cloud_name: cloudName,
+          api_key: apiKey,
+          api_secret: apiSecret,
+        });
       } catch (error) {
         const status = typeof error === 'object' && error !== null && 'http_code' in error
           ? (error as { http_code?: unknown }).http_code
